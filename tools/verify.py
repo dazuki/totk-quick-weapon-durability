@@ -82,12 +82,12 @@ if __name__ == '__main__':
     print('NSO hashes, segments, MOD0, init and ARM64 bridge verified.')
     if args.game_exefs:
         _, main, _ = read_nso(args.game_exefs/'main.nso')
-        assert main[0x41a9f88:0x41a9f9c].hex() == '9b4e43650501a4d4489b4bbfdb740f26af3cf850'
-        for offset, expected in [(0x1acd474,0x97c2114f),(0x1acd2f8,0xd10343ff),
-                                 (0x1acd300,0x9101c3fd),(0x1acd864,0x910003e1),
-                                 (0x1acd888,0xd10083a1),(0xb519b0,0xa9bd7bfd),
-                                 (0x882864,0xa9bc7bfd)]:
+        assert main[0x3568440:0x3568454].hex() == '277178b7dba1b6d4949a84778d4abc58b31b34f5'
+        for offset, expected in [(0x2125db8,0x97a9ee5e),(0x2125c3c,0xd10343ff),
+                                 (0x2125c58,0x9101c3fd),(0x21261e0,0x910023e1),
+                                 (0x2126204,0xd10083a1),(0xba1730,0xa9bd7bfd),
+                                 (0x19f9d4,0xd10103ff)]:
             assert struct.unpack_from('<I',main,offset)[0] == expected
-        print('Game imports and TotK 1.2.1 callsite/frame verified against the supplied dump.')
+        print('Game imports and TotK 1.4.3 callsite/frame verified against the supplied dump.')
     else:
         print('Game import and callsite checks skipped; pass --game-exefs to check your own dump.')

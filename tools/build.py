@@ -6,7 +6,7 @@ sys.path.insert(0, str(ROOT / 'tools/python-libs'))
 from elftools.elf.elffile import ELFFile
 import lz4.block
 
-parser = argparse.ArgumentParser(description='Build the TotK 1.2.1 durability module with Zig 0.14.1.')
+parser = argparse.ArgumentParser(description='Build the TotK 1.4.3 durability module with Zig 0.14.1.')
 parser.add_argument('--zig', default=os.environ.get('ZIG', 'zig'), help='Path to Zig 0.14.1')
 ZIG = parser.parse_args().zig
 BUILD = ROOT / 'build'
