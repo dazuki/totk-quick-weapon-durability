@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified 2026-11-29 by dazuki: left/max label, low and fuse-bonus colours, Durability Up.
 #pragma once
 #include <cstddef>
 #include <cstdint>

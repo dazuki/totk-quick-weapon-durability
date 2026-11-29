@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Modified 2026-11-29 by dazuki: 1.4.3 build id and callsite checks.
 from pathlib import Path
 import argparse, hashlib, struct, sys
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Added 2026-11-29 by dazuki.
 """Writes source/program/max_life.inc: base max durability of every weapon, bow and shield, from the game's own
 RSDB tables (PouchActorInfo picks the equipment, GameActorInfo gives MaxLife). The table is game data, so the
 output is ignored by git; rerun after a game update.

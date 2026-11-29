@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified 2026-11-29 by dazuki: ported to TotK 1.4.3; left/max, low colour, fuse bonus and Durability Up.
 // Exlaunch framework: MaxLastBreath/TOTK-DFPS, DFPS-1.1.0.
 // Native ABI and callsite verified against TotK 1.4.3 main (277178B7...).
 // Ported from the 1.2.1 release: same function shapes, 1.4.3 addresses.

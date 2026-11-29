@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Modified 2026-11-29 by dazuki: tests for the 1.4.3 label format.
 #include "durability.hpp"
 #include <cassert>
 #include <string>
