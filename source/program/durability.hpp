@@ -21,9 +21,11 @@ constexpr uint32_t LowMinimum = 2;
 constexpr uint32_t EnergyDivisor = 2;
 // Text colour tag (group 0, tag 3, one u16 parameter): 0 is the game's red highlight, 0xffff resets.
 constexpr char16_t LowColor = 0;
+// Index 1 highlights effects in item descriptions ("spin", "Instantly re-create"); light green in BotW's palette.
+constexpr char16_t BonusColor = 1;
 
 struct Label {
-    char16_t text[48]{};
+    char16_t text[64]{};
     uint32_t length{};
 };
 
@@ -94,8 +96,10 @@ inline bool Format(const Readings& r, uint32_t base_max, bool energy, Label& lab
     }
     if (r.extra > 0) {
         Append(label, u' ');
+        AppendColor(label, BonusColor);
         Append(label, u'+');
         AppendNumber(label, uint64_t(r.extra));
+        AppendColor(label, 0xffff);
     }
     label.text[label.length] = 0;
     return true;
@@ -104,7 +108,7 @@ inline bool Format(const Readings& r, uint32_t base_max, bool energy, Label& lab
 // read(hash, int32_t&) reads an int of the entry, read_effect(Readings&) its modifier.
 template<class ReadInt, class ReadEffect>
 bool BuildLabel(uint32_t mode, uint32_t category, const char* actor, uint32_t base_max,
-                ReadInt read, ReadEffect read_effect, Label& label, Readings& readings) {
+                ReadInt read, ReadEffect read_effect, Label& label) {
     if (!IsEquipmentEntry(mode, category, actor)) return false;
     Readings r;
     if (!read(LifeHash, r.life)) return false;
@@ -114,8 +118,6 @@ bool BuildLabel(uint32_t mode, uint32_t category, const char* actor, uint32_t ba
         if (!read(RecordExtraLifeHash, r.record_extra)) r.record_extra = -1;
     }
     read_effect(r);
-    if (!Format(r, base_max, IsMasterSword(actor), label)) return false;
-    readings = r;
-    return true;
+    return Format(r, base_max, IsMasterSword(actor), label);
 }
 }
