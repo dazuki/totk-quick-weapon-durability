@@ -5,6 +5,7 @@ Shows how much durability your weapons, bows and shields have left, right in the
 - The number turns **red** when the item is badly damaged, at the same point the game warns you.
 - Fused items show the fuse bonus in **green** after it, for example `10/10 +8`. The bonus is used up first.
 - Weapons with Durability Up get the higher max.
+- The max comes from the game's own data, so weapons and shields that other mods add or change show their own max.
 
 Works on game version **1.4.3** with [TotK Recomp](https://github.com/valentderah/totk-pc-recomp) **0.5.0 or later**.
 
@@ -21,10 +22,9 @@ from MaxLastBreath's [TOTK-DFPS](https://github.com/MaxLastBreath/TOTK-DFPS). Li
 
 ## Building it yourself
 
-You need Zig 0.14.1 and Python. The max durability table comes from your own game files:
+You need Zig 0.14.1 and Python:
 
 ```
-python3.14 tools/gen_max_life.py <TotK Recomp romfs folder>
 python tools/build.py --zig <zig 0.14.1>
 ```
 

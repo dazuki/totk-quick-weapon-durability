@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified 2026-11-29 by dazuki: ported to TotK 1.4.3; left/max, low colour, fuse bonus and Durability Up.
+// Modified 2026-11-29 by dazuki: ported to TotK 1.4.3; left/max (max from the game's GameActorInfo), low colour,
+// fuse bonus and Durability Up.
 // Exlaunch framework: MaxLastBreath/TOTK-DFPS, DFPS-1.1.0.
 // Native ABI and callsite verified against TotK 1.4.3 main (277178B7...).
 // Ported from the 1.2.1 release: same function shapes, 1.4.3 addresses.
@@ -18,6 +19,12 @@ constexpr uintptr_t GetSubStruct = 0x0016fac0;
 // In .bss, so no relocation has to be applied before the plugin reads it.
 constexpr uintptr_t GameDataMgr = 0x03ad66b0;
 constexpr uintptr_t BuildIdNote = 0x03568440;
+// .bss global holding the RSDB table holder (also behind the GOT entry at 0x0395f900); its +8 is GameActorInfo,
+// whose row lookup by name (0x00ae6e04) the game calls before reading a row's MaxLife at +0x78.
+constexpr uintptr_t RsdbTables = 0x03a6f678;
+constexpr ptrdiff_t GameActorInfoTable = 0x8;
+constexpr uintptr_t GameActorInfoFind = 0x00ae6e04;
+constexpr ptrdiff_t GameActorInfoMaxLife = 0x78;
 
 struct MessageString {
     const char16_t* text;
@@ -39,36 +46,26 @@ struct DataHandle {
 static_assert(sizeof(DataHandle) == 16);
 using ReadStruct = bool(*)(void*, DataHandle*, const void*, uint32_t);
 
-struct MaxLife {
-    const char* name;
-    uint32_t life;
-};
-constexpr MaxLife max_life[] = {
-#include "max_life.inc"
-};
-
-int Compare(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return int(static_cast<unsigned char>(*a)) - int(static_cast<unsigned char>(*b));
-}
-
-// Base durability from the game's GameActorInfo table; 0 for an actor it does not list.
-uint32_t BaseMaxLife(const char* actor) {
-    size_t lo = 0, hi = sizeof(max_life) / sizeof(max_life[0]);
-    while (lo < hi) {
-        const size_t mid = (lo + hi) / 2;
-        const int c = Compare(actor, max_life[mid].name);
-        if (!c) return max_life[mid].life;
-        if (c < 0) hi = mid; else lo = mid + 1;
-    }
-    return 0;
-}
+using FindRow = const void*(*)(const void*, const char* const*);
 
 template<class T> const T& Field(const void* p, ptrdiff_t offset) {
     return *reinterpret_cast<const T*>(static_cast<const char*>(p) + offset);
 }
 template<class Fn> Fn Game(uintptr_t offset) { return reinterpret_cast<Fn>(game_base + offset); }
 void Log(const char* message) { svcOutputDebugString(message, std::strlen(message)); }
+
+// Base durability from the game's own GameActorInfo table (RSDB), as loaded at boot: a mod's table, with its new
+// or changed equipment, is what this sees. 0 when the actor has no row or no durability.
+uint32_t BaseMaxLife(const char* actor) {
+    const auto holder = *reinterpret_cast<const char* const*>(game_base + RsdbTables);
+    if (!holder) return 0;
+    const auto table = *reinterpret_cast<const void* const*>(holder + GameActorInfoTable);
+    if (!table) return 0;
+    const auto row = Game<FindRow>(GameActorInfoFind)(table, &actor);
+    if (!row) return 0;
+    const auto life = *reinterpret_cast<const int32_t*>(static_cast<const char*>(row) + GameActorInfoMaxLife);
+    return life > 0 ? uint32_t(life) : 0;
+}
 
 }
 
@@ -128,10 +125,10 @@ extern "C" void exl_main(void*, void*) {
     // (add x1, sp, #8) and actor (sub x1, x29, #0x20) outputs, both callees.
     constexpr uintptr_t offsets[] = {NameCall, 0x02125c3c, 0x02125c58,
                                     0x021261e0, 0x02126204, SetMessage, GetStructInt,
-                                    GetStructEnum, GetSubStruct};
+                                    GetStructEnum, GetSubStruct, GameActorInfoFind};
     constexpr uint32_t instructions[] = {0x97a9ee5e, 0xd10343ff, 0x9101c3fd,
                                          0x910023e1, 0xd10083a1, 0xa9bd7bfd, 0xd10103ff,
-                                         0xd10103ff, 0x340007e3};
+                                         0xd10103ff, 0x340007e3, 0xa9be7bfd};
     for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); ++i) {
         if (*reinterpret_cast<const uint32_t*>(game_base + offsets[i]) != instructions[i]) {
             Log("[QuickWeaponDurability] Executable or callsite conflict; disabled\n");

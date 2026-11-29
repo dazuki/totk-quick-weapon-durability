@@ -12,4 +12,3 @@ __pycache__/
 *.xci
 *.nca
 *.keys
-/source/program/max_life.inc
