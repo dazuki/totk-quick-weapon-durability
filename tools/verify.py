@@ -86,7 +86,8 @@ if __name__ == '__main__':
         for offset, expected in [(0x2125db8,0x97a9ee5e),(0x2125c3c,0xd10343ff),
                                  (0x2125c58,0x9101c3fd),(0x21261e0,0x910023e1),
                                  (0x2126204,0xd10083a1),(0xba1730,0xa9bd7bfd),
-                                 (0x19f9d4,0xd10103ff)]:
+                                 (0x19f9d4,0xd10103ff),
+                                 (0x735698,0xd10103ff),(0x16fac0,0x340007e3)]:
             assert struct.unpack_from('<I',main,offset)[0] == expected
         print('Game imports and TotK 1.4.3 callsite/frame verified against the supplied dump.')
     else:

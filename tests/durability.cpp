@@ -5,75 +5,78 @@
 #include <cstdio>
 using namespace quick_durability;
 
-int main() {
-    int reads = 0;
-    auto finite = [&](uint32_t hash, int32_t& out) {
-        ++reads;
-        if (hash == 0x0355c603) { out = 17; return true; }
-        if (hash == 0x054dedbe) { out = 8; return true; }
-        return false;
-    };
-    Label label;
-    assert(BuildLabel(0, 0, "Weapon_Sword_001", finite, label));
-    assert(std::u16string(label.text) == u"25" && label.length == 2 && reads == 2);
+namespace {
+const std::u16string Red = std::u16string(u"\x0e\x00\x03\x02", 4) + char16_t(0);
+const std::u16string Reset = std::u16string(u"\x0e\x00\x03\x02\xffff", 5);
+std::u16string Text(const Label& l) { return std::u16string(l.text, l.length); }
+std::u16string Fmt(Readings r, uint32_t max) {
+    Label l;
+    assert(Format(r, max, l));
+    assert(l.text[l.length] == 0);
+    return Text(l);
+}
+auto no_effect = [](Readings&) {};
+}
 
-    // Bow records have no ExtraLife field: only their own Life may be read.
-    reads = 0;
+int main() {
+    // Unfused, full and worn; low at 25 % of the maximum, the number alone in red.
+    assert(Fmt({20, 0, -1, 0, 0}, 20) == u"20/20");
+    assert(Fmt({6, 0, -1, 0, 0}, 20) == u"6/20");
+    assert(Fmt({5, 0, -1, 0, 0}, 20) == Red + u"5" + Reset + u"/20");
+    assert(Fmt({0, 0, -1, 0, 0}, 20) == Red + u"0" + Reset + u"/20");
+
+    // Fused: the recorded bonus extends the maximum; without a record what is left bounds it.
+    assert(Fmt({20, 25, 25, 0, 0}, 20) == u"45/45");
+    assert(Fmt({20, 24, 25, 0, 0}, 20) == u"44/45");
+    assert(Fmt({19, 0, 25, 0, 0}, 20) == u"19/20");
+    assert(Fmt({20, 10, -1, 0, 0}, 20) == u"30/30");
+
+    // Durability Up raises the maximum; other modifiers do not.
+    assert(Fmt({30, 0, -1, DurabilityUp, 10}, 20) == u"30/30");
+    assert(Fmt({30, 0, -1, DurabilityUpPlus, 15}, 20) == u"30/35");
+    assert(Fmt({20, 0, -1, 0xa9384c6c /* AttackUp */, 10}, 20) == u"20/20");
+
+    // Life above the known maximum (a mod, a table gap) widens the maximum instead of showing 30/20.
+    assert(Fmt({30, 0, -1, 0, 0}, 20) == u"30/30");
+    // Unknown actor: the number alone, never coloured.
+    assert(Fmt({3, 0, -1, 0, 0}, 0) == u"3");
+    assert(Fmt({2147483647, 2147483647, 2147483647, 0, 0}, 0) == u"4294967294");
+
+    // Negative fields keep the game's caption.
+    Label l;
+    assert(!Format({-1, 0, -1, 0, 0}, 20, l));
+    assert(!Format({5, -1, -1, 0, 0}, 20, l));
+
+    // Bows read Life only; weapons and shields also ExtraLife and RecordExtraLife.
+    int reads = 0;
     auto bow = [&](uint32_t hash, int32_t& out) {
         ++reads;
-        if (hash != 0x0355c603) return false;
+        if (hash != LifeHash) return false;
         out = 43;
         return true;
     };
-    assert(BuildLabel(0, 1, "Weapon_Bow_001", bow, label));
-    assert(std::u16string(label.text) == u"43" && label.length == 2 && reads == 1);
-
+    assert(BuildLabel(0, 1, "Weapon_Bow_001", 22, bow, no_effect, l) && Text(l) == u"43/43" && reads == 1);
+    auto sword = [&](uint32_t hash, int32_t& out) {
+        ++reads;
+        out = hash == LifeHash ? 17 : hash == ExtraLifeHash ? 8 : 8;
+        return hash != RecordExtraLifeHash;
+    };
     reads = 0;
-    assert(BuildLabel(0, 3, "Weapon_Shield_001", finite, label));
-    assert(std::u16string(label.text) == u"25" && reads == 2);
+    assert(BuildLabel(0, 0, "Weapon_Sword_001", 20, sword, no_effect, l) && Text(l) == u"25/28" && reads == 3);
+    auto effect = [](Readings& r) { r.effect_type = DurabilityUp; r.effect_value = 5; };
+    assert(BuildLabel(0, 3, "Weapon_Shield_001", 12, sword, effect, l) && Text(l) == u"25/25");
 
     // Non-equipment lists and unequip slots keep their native captions.
     reads = 0;
     for (unsigned category : {2u, 4u, 5u, 6u})
-        assert(!BuildLabel(0, category, "Item", finite, label));
+        assert(!BuildLabel(0, category, "Item", 20, sword, no_effect, l));
     for (unsigned category : {0u, 1u, 3u}) {
-        assert(!BuildLabel(1, category, "Item", finite, label));
-        assert(!BuildLabel(0, category, "", finite, label));
-        assert(!BuildLabel(0, category, nullptr, finite, label));
+        assert(!BuildLabel(1, category, "Item", 20, sword, no_effect, l));
+        assert(!BuildLabel(0, category, "", 20, sword, no_effect, l));
+        assert(!BuildLabel(0, category, nullptr, 20, sword, no_effect, l));
     }
     assert(reads == 0);
-
-    auto check = [&](unsigned category, int life, int extra, const char16_t* expected) {
-        auto read = [&](uint32_t hash, int32_t& out) {
-            out = hash == 0x0355c603 ? life : extra;
-            return true;
-        };
-        assert(BuildLabel(0, category, "Equipment", read, label));
-        assert(std::u16string(label.text) == expected);
-        assert(std::char_traits<char16_t>::length(label.text) == label.length);
-    };
-    for (unsigned category : {0u, 3u}) {
-        check(category, 30, 0, u"30");  // Unfused.
-        check(category, 30, 25, u"55"); // Fresh fuse bonus.
-        check(category, 30, 24, u"54"); // One point consumed from bonus.
-        check(category, 29, 0, u"29");  // Bonus exhausted; base durability consumed.
-        check(category, 0, 0, u"0");
-        check(category, INT32_MAX, INT32_MAX, u"4294967294");
-    }
-    check(1, 43, 0, u"43");
-    check(1, 42, 0, u"42"); // One bow durability point consumed.
-    check(1, 0, 0, u"0");
-    check(1, INT32_MAX, 0, u"2147483647");
     auto unavailable = [](uint32_t, int32_t&) { return false; };
-    auto missing_extra = [](uint32_t hash, int32_t& out) {
-        out = 30; return hash == 0x0355c603;
-    };
-    for (unsigned category : {0u, 3u})
-        assert(!BuildLabel(0, category, "Equipment", missing_extra, label));
-    auto sentinel = [](uint32_t, int32_t& out) { out = -1; return true; };
-    for (unsigned category : {0u, 1u, 3u}) {
-        assert(!BuildLabel(0, category, "Equipment", unavailable, label));
-        assert(!BuildLabel(0, category, "Equipment", sentinel, label));
-    }
-    std::puts("PASS: weapons, bows without ExtraLife, shields, excluded lists, unequip slots, wear and boundaries");
+    assert(!BuildLabel(0, 0, "Weapon_Sword_001", 20, unavailable, no_effect, l));
+    std::puts("PASS: current/max, low colour, fuse, modifiers, bows, excluded lists, boundaries");
 }
