@@ -68,6 +68,50 @@ template<class T> const T& Field(const void* p, ptrdiff_t offset) {
 }
 template<class Fn> Fn Game(uintptr_t offset) { return reinterpret_cast<Fn>(game_base + offset); }
 void Log(const char* message) { svcOutputDebugString(message, std::strlen(message)); }
+
+// Diagnostics while the fuse maximum is unknown: one log line per fused item whose fields changed,
+// to learn whether RecordExtraLife holds what the fuse gave.
+void AppendText(char*& out, const char* end, const char* text) {
+    while (*text && out < end) *out++ = *text++;
+}
+void AppendInt(char*& out, const char* end, int64_t value) {
+    if (value < 0) { AppendText(out, end, "-"); value = -value; }
+    char digits[20];
+    int count = 0;
+    do { digits[count++] = char('0' + value % 10); value /= 10; } while (value);
+    while (count && out < end) *out++ = digits[--count];
+}
+void LogFused(const char* actor, uint32_t base_max, const quick_durability::Readings& r) {
+    static quick_durability::Readings last;
+    static char last_actor[48];
+    if (r.extra <= 0) return;
+    size_t n = 0;
+    while (n + 1 < sizeof(last_actor) && actor[n]) ++n;
+    if (!std::memcmp(&last, &r, sizeof(r)) && !std::memcmp(last_actor, actor, n) && !last_actor[n]) return;
+    last = r;
+    std::memcpy(last_actor, actor, n);
+    last_actor[n] = 0;
+    char line[200];
+    char* out = line;
+    const char* end = line + sizeof(line) - 2;
+    AppendText(out, end, "[QuickWeaponDurability] fused ");
+    AppendText(out, end, actor);
+    AppendText(out, end, " max ");
+    AppendInt(out, end, base_max);
+    AppendText(out, end, " life ");
+    AppendInt(out, end, r.life);
+    AppendText(out, end, " extra ");
+    AppendInt(out, end, r.extra);
+    AppendText(out, end, " record ");
+    AppendInt(out, end, r.record_extra);
+    AppendText(out, end, " effect ");
+    AppendInt(out, end, r.effect_type);
+    AppendText(out, end, " ");
+    AppendInt(out, end, r.effect_value);
+    *out++ = '\n';
+    *out = 0;
+    Log(line);
+}
 }
 
 extern "C" void quick_durability_bridge();
@@ -101,8 +145,10 @@ extern "C" int quick_durability_set_name(void* layout, const char* pane,
         }
     };
     const uint32_t base_max = quick_durability::IsEquipmentEntry(mode, category, actor) ? BaseMaxLife(actor) : 0;
-    if (!quick_durability::BuildLabel(mode, category, actor, base_max, read, read_effect, label))
+    quick_durability::Readings readings;
+    if (!quick_durability::BuildLabel(mode, category, actor, base_max, read, read_effect, label, readings))
         return Game<SetName>(SetMessage)(layout, pane, original, update, options);
+    LogFused(actor, base_max, readings);
 
     // LayoutEx synchronously copies text to the textbox. Both this buffer and
     // MessageString remain alive until that native call has returned.

@@ -14,8 +14,11 @@ constexpr uint32_t EffectValueHash = 0x446d8c20;     // Value
 constexpr uint32_t DurabilityUp = 0xd5cad39b;
 constexpr uint32_t DurabilityUpPlus = 0xb2c943ee;
 
-// Low when what is left is at most this share of the maximum.
-constexpr uint32_t LowPercent = 25;
+// Matches the game's "badly damaged" message, seen at 3/12 (Wooden Stick) and 2/4 (Tree Branch):
+// a quarter of the maximum, but never below 2. The Master Sword warns of low energy at half.
+constexpr uint32_t LowDivisor = 4;
+constexpr uint32_t LowMinimum = 2;
+constexpr uint32_t EnergyDivisor = 2;
 // Text colour tag (group 0, tag 3, one u16 parameter): 0 is the game's red highlight, 0xffff resets.
 constexpr char16_t LowColor = 0;
 
@@ -58,28 +61,41 @@ inline void AppendColor(Label& label, char16_t color) {
     for (char16_t c : tag) Append(label, c);
 }
 
-// "<left>/<max>", <left> in red when low. base_max is the actor's MaxLife, 0 when unknown: then only <left>.
-inline bool Format(const Readings& r, uint32_t base_max, Label& label) {
+constexpr bool IsMasterSword(const char* actor) {
+    const char name[] = "Weapon_Sword_070";
+    for (size_t i = 0; i + 1 < sizeof(name); ++i)
+        if (actor[i] != name[i]) return false;
+    return actor[sizeof(name) - 1] == 0 || actor[sizeof(name) - 1] == '_';
+}
+
+// "<life>/<max>", plus " +<bonus>" while a fuse bonus is left (the game spends it first; how much the fuse
+// gave is not stored, so the bonus is not folded into the maximum). <life> is red when low.
+// base_max is the actor's MaxLife, 0 when unknown: then only the numbers left.
+inline bool Format(const Readings& r, uint32_t base_max, bool energy, Label& label) {
     // Negative values are not a finite durability; retain the native caption.
     if (r.life < 0 || r.extra < 0) return false;
-    const uint64_t left = uint64_t(r.life) + uint64_t(r.extra);
     uint64_t max = 0;
     if (base_max) {
         max = base_max;
         if ((r.effect_type == DurabilityUp || r.effect_type == DurabilityUpPlus) && r.effect_value > 0)
             max += uint64_t(r.effect_value);
-        // The fuse bonus is spent first; its starting amount is recorded, else what is left is the best bound.
-        if (r.extra > 0) max += uint64_t(r.record_extra >= r.extra ? r.record_extra : r.extra);
-        if (max < left) max = left;
+        if (max < uint64_t(r.life)) max = uint64_t(r.life);
     }
+    uint64_t low_at = energy ? max / EnergyDivisor : max / LowDivisor;
+    if (!energy && low_at < LowMinimum) low_at = LowMinimum;
+    const bool low = max && uint64_t(r.life) + uint64_t(r.extra) <= low_at;
     label.length = 0;
-    const bool low = max && left * 100 <= max * LowPercent;
     if (low) AppendColor(label, LowColor);
-    AppendNumber(label, left);
+    AppendNumber(label, uint64_t(r.life));
     if (low) AppendColor(label, 0xffff);
     if (max) {
         Append(label, u'/');
         AppendNumber(label, max);
+    }
+    if (r.extra > 0) {
+        Append(label, u' ');
+        Append(label, u'+');
+        AppendNumber(label, uint64_t(r.extra));
     }
     label.text[label.length] = 0;
     return true;
@@ -88,7 +104,7 @@ inline bool Format(const Readings& r, uint32_t base_max, Label& label) {
 // read(hash, int32_t&) reads an int of the entry, read_effect(Readings&) its modifier.
 template<class ReadInt, class ReadEffect>
 bool BuildLabel(uint32_t mode, uint32_t category, const char* actor, uint32_t base_max,
-                ReadInt read, ReadEffect read_effect, Label& label) {
+                ReadInt read, ReadEffect read_effect, Label& label, Readings& readings) {
     if (!IsEquipmentEntry(mode, category, actor)) return false;
     Readings r;
     if (!read(LifeHash, r.life)) return false;
@@ -98,6 +114,8 @@ bool BuildLabel(uint32_t mode, uint32_t category, const char* actor, uint32_t ba
         if (!read(RecordExtraLifeHash, r.record_extra)) r.record_extra = -1;
     }
     read_effect(r);
-    return Format(r, base_max, label);
+    if (!Format(r, base_max, IsMasterSword(actor), label)) return false;
+    readings = r;
+    return true;
 }
 }
